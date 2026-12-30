@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.kindred.dating.data.SampleData
 import com.kindred.dating.model.ChatMessage
 import com.kindred.dating.ui.components.OnlineDot
+import com.kindred.dating.ui.components.UpiPaymentSheet
 import com.kindred.dating.ui.components.VerifiedBadge
 import com.kindred.dating.ui.components.formatMessageTime
 import com.kindred.dating.ui.theme.CoralDeep
@@ -75,6 +77,7 @@ fun ChatScreen(
     val profile = matchItem.profile
     var draft by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showUpiSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(matchItem.messages.size, isTyping) {
@@ -285,6 +288,15 @@ fun ChatScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = { showUpiSheet = true }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CurrencyRupee,
+                    contentDescription = "Send via Local UPI",
+                    tint = CoralPrimary
+                )
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
@@ -328,6 +340,18 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
+    if (showUpiSheet) {
+        UpiPaymentSheet(
+            recipientName = profile.name,
+            onDismiss = { showUpiSheet = false },
+            onPaymentSuccess = { amount, note, txnId ->
+                showUpiSheet = false
+                val notePart = if (note.isNotBlank()) " — \"$note\"" else ""
+                onSendMessage("💸 Sent ₹$amount via Local UPI ($txnId)$notePart")
+            }
+        )
     }
 }
 
