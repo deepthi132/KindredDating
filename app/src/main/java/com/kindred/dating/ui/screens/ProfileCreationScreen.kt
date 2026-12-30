@@ -1,5 +1,9 @@
 package com.kindred.dating.ui.screens
 
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,13 +14,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,9 +41,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.kindred.dating.model.UserProfile
 import com.kindred.dating.ui.theme.CoralPrimary
 
@@ -73,7 +90,45 @@ fun ProfileCreationScreen(
     var lookingFor by remember { mutableStateOf(initialProfile.lookingFor) }
     var bio by remember { mutableStateOf(initialProfile.bio) }
     var selectedInterests by remember { mutableStateOf(initialProfile.interests.toSet()) }
+    var faceBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var faceVerified by remember { mutableStateOf(false) }
+    var isCheckingFace by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap == null) {
+            errorMessage = "Camera cancelled. Please take a selfie to verify."
+            return@rememberLauncherForActivityResult
+        }
+        faceBitmap = bitmap
+        isCheckingFace = true
+        errorMessage = null
+
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .build()
+        val detector = FaceDetection.getClient(options)
+        val image = InputImage.fromBitmap(bitmap, 0)
+        detector.process(image)
+            .addOnSuccessListener { faces ->
+                isCheckingFace = false
+                if (faces.isNotEmpty()) {
+                    faceVerified = true
+                    errorMessage = null
+                } else {
+                    faceVerified = false
+                    errorMessage = "No face detected. Please take a clear, well-lit selfie."
+                }
+            }
+            .addOnFailureListener {
+                isCheckingFace = false
+                faceVerified = false
+                errorMessage = "Face check failed. Please try again."
+            }
+    }
 
     Scaffold { innerPadding ->
         Column(
@@ -83,7 +138,7 @@ fun ProfileCreationScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Text(
-                text = "Step $step of 3",
+                text = "Step $step of 4",
                 style = MaterialTheme.typography.labelLarge,
                 color = CoralPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -92,7 +147,7 @@ fun ProfileCreationScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             LinearProgressIndicator(
-                progress = { step / 3f },
+                progress = { step / 4f },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp),
@@ -270,6 +325,76 @@ fun ProfileCreationScreen(
                             }
                         }
                     }
+                    4 -> {
+                        Text(
+                            text = "Face verification",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Take a quick selfie so we can verify you're a real person.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (faceBitmap != null) {
+                                Image(
+                                    bitmap = faceBitmap!!.asImageBitmap(),
+                                    contentDescription = "Selfie preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(140.dp)
+                                        .clip(CircleShape)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            if (faceVerified) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = CoralPrimary
+                                    )
+                                    Text(
+                                        text = "Face verified!",
+                                        color = CoralPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            OutlinedButton(
+                                onClick = { cameraLauncher.launch(null) },
+                                enabled = !isCheckingFace,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(
+                                    text = when {
+                                        isCheckingFace -> "Checking face..."
+                                        faceBitmap != null -> "Retake Selfie"
+                                        else -> "Take Selfie"
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (errorMessage != null) {
@@ -326,6 +451,14 @@ fun ProfileCreationScreen(
                                 if (selectedInterests.size < 3) {
                                     errorMessage = "Please select at least 3 interests."
                                 } else {
+                                    errorMessage = null
+                                    step = 4
+                                }
+                            }
+                            4 -> {
+                                if (!faceVerified) {
+                                    errorMessage = "Please complete face verification first."
+                                } else {
                                     onComplete(
                                         initialProfile.copy(
                                             name = name.trim(),
@@ -334,7 +467,8 @@ fun ProfileCreationScreen(
                                             occupation = occupation.trim().ifBlank { "Member" },
                                             lookingFor = lookingFor,
                                             bio = bio.trim(),
-                                            interests = selectedInterests.toList()
+                                            interests = selectedInterests.toList(),
+                                            isVerified = true
                                         )
                                     )
                                 }
@@ -348,7 +482,7 @@ fun ProfileCreationScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary)
                 ) {
                     Text(
-                        text = if (step < 3) "Next" else "Finish & Discover",
+                        text = if (step < 4) "Next" else "Finish & Discover",
                         fontWeight = FontWeight.SemiBold
                     )
                 }

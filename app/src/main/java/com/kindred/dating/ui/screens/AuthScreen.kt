@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -63,9 +65,13 @@ fun AuthScreen(
     onDemoSignIn: () -> Unit
 ) {
     var isSignUp by remember { mutableStateOf(false) }
-    var emailOrPhone by remember { mutableStateOf("") }
+    var usePhoneOtp by remember { mutableStateOf(true) }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var otpSent by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val gradient = Brush.verticalGradient(
@@ -160,7 +166,34 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        SegmentedButton(
+                            selected = usePhoneOtp,
+                            onClick = {
+                                usePhoneOtp = true
+                                errorMessage = null
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        ) {
+                            Text("Phone OTP")
+                        }
+                        SegmentedButton(
+                            selected = !usePhoneOtp,
+                            onClick = {
+                                usePhoneOtp = false
+                                errorMessage = null
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        ) {
+                            Text("Email")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     AnimatedContent(targetState = isSignUp, label = "auth_header") { signUp ->
                         Text(
@@ -170,56 +203,100 @@ fun AuthScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    OutlinedTextField(
-                        value = emailOrPhone,
-                        onValueChange = {
-                            emailOrPhone = it
-                            errorMessage = null
-                        },
-                        label = { Text("Email or phone number") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Email, contentDescription = null)
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (usePhoneOtp) {
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { input ->
+                                phone = input.filter { it.isDigit() }.take(10)
+                                errorMessage = null
+                            },
+                            label = { Text("Mobile number (+91)") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Phone, contentDescription = null)
+                            },
+                            prefix = { Text("+91 ") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = if (otpSent) ImeAction.Next else ImeAction.Done
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                        if (otpSent) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = otpCode,
+                                onValueChange = { input ->
+                                    otpCode = input.filter { it.isDigit() }.take(6)
+                                    errorMessage = null
+                                },
+                                label = { Text("6-digit OTP") },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Sms, contentDescription = null)
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.NumberPassword,
+                                    imeAction = ImeAction.Done
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = {
+                                email = it
+                                errorMessage = null
+                            },
+                            label = { Text("Email address") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Email, contentDescription = null)
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            errorMessage = null
-                        },
-                        label = { Text("Password") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Lock, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                                )
-                            }
-                        },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = {
+                                password = it
+                                errorMessage = null
+                            },
+                            label = { Text("Password") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Lock, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     if (errorMessage != null) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -234,12 +311,23 @@ fun AuthScreen(
 
                     Button(
                         onClick = {
-                            val trimmed = emailOrPhone.trim()
-                            when {
-                                trimmed.isEmpty() -> errorMessage = "Please enter your email or phone number."
-                                trimmed.length < 4 -> errorMessage = "Please enter a valid email or phone number."
-                                password.length < 6 -> errorMessage = "Password must be at least 6 characters."
-                                else -> onSignIn(trimmed, isSignUp)
+                            if (usePhoneOtp) {
+                                when {
+                                    phone.length != 10 -> errorMessage = "Enter a valid 10-digit mobile number."
+                                    !otpSent -> {
+                                        otpSent = true
+                                        errorMessage = null
+                                    }
+                                    otpCode.length != 6 -> errorMessage = "Enter the 6-digit OTP."
+                                    else -> onSignIn("+91$phone", isSignUp)
+                                }
+                            } else {
+                                val trimmed = email.trim()
+                                when {
+                                    trimmed.isEmpty() || !trimmed.contains("@") -> errorMessage = "Please enter a valid email address."
+                                    password.length < 6 -> errorMessage = "Password must be at least 6 characters."
+                                    else -> onSignIn(trimmed, isSignUp)
+                                }
                             }
                         },
                         modifier = Modifier
@@ -249,7 +337,12 @@ fun AuthScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary)
                     ) {
                         Text(
-                            text = if (isSignUp) "Create Account" else "Sign In",
+                            text = when {
+                                usePhoneOtp && !otpSent -> "Send OTP"
+                                usePhoneOtp && otpSent -> "Verify OTP & Continue"
+                                isSignUp -> "Create Account"
+                                else -> "Sign In"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
