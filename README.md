@@ -1,6 +1,25 @@
 # Kindred — Native Android Dating App
 
+[![Android CI & Auto-Update APK](https://github.com/deepthi132/KindredDating/actions/workflows/android-ci.yml/badge.svg)](https://github.com/deepthi132/KindredDating/actions/workflows/android-ci.yml)
+
 A modern native Android dating app built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## Download Latest APK
+Every push to `main` automatically runs unit tests, builds a fresh debug APK, and updates the rolling **`latest`** GitHub Release:
+
+- **Direct download (no unzipping):** [app-debug.apk](https://github.com/deepthi132/KindredDating/releases/latest/download/app-debug.apk)
+- **All CI runs & test reports:** [GitHub Actions](https://github.com/deepthi132/KindredDating/actions)
+
+## Auto-Push & Update APK Flow
+Use the helper script to commit, push to `main`, and trigger an automatic APK rebuild:
+
+```bash
+# Commit & push (CI runs tests + updates the latest APK release)
+./scripts/push-and-update-apk.sh "Describe your change"
+
+# Run local unit tests before pushing
+./scripts/push-and-update-apk.sh --check "Describe your change"
+```
 
 ## Features
 - **Discover Swipe Deck** — Drag-and-swipe cards with spring physics, live `LIKE` / `NOPE` / `SUPER LIKE` stamps, tap left/right photo cycling, rewind/undo, and Super Like counter.
@@ -17,7 +36,7 @@ A modern native Android dating app built with **Kotlin**, **Jetpack Compose**, a
 - `kotlinx.serialization` JSON persistence
 - Min SDK `24` (Android 7.0) · Target SDK `35` (Android 15)
 
-## Build & Test
+## Build & Test Locally
 ```bash
 # Run unit tests
 gradle testDebugUnitTest
