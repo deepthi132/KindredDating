@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.kindred.dating.ui.theme.CoralPrimary
 import java.util.UUID
 
-private val QUICK_AMOUNTS = listOf("99", "199", "499", "999")
+private val QUICK_AMOUNTS = listOf("1", "10", "30", "60")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -51,8 +51,8 @@ fun UpiPaymentSheet(
     onPaymentSuccess: (amount: Int, note: String, txnId: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var amountText by remember { mutableStateOf("199") }
-    var note by remember { mutableStateOf("Coffee treat ☕") }
+    var amountText by remember { mutableStateOf("10") }
+    var note by remember { mutableStateOf("10 mins chat") }
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 

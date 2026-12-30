@@ -269,6 +269,14 @@ class DatingViewModel(
         )
     }
 
+    fun unlockChatForMinutes(matchId: String, minutes: Int) {
+        val updated = repository.unlockChatForMinutes(_uiState.value.appState, matchId, minutes)
+        _uiState.value = buildUiState(
+            appState = updated,
+            snackbarMessage = "Chat unlocked for $minutes min${if (minutes == 1) "" else "s"}!"
+        )
+    }
+
     fun getMatchItem(matchId: String): MatchViewItem? {
         return _uiState.value.matchItems.firstOrNull { it.profile.id == matchId }
     }

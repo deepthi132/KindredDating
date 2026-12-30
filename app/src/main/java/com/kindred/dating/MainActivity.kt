@@ -239,6 +239,8 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                         ChatScreen(
                             matchItem = matchItem,
                             isTyping = uiState.typingMatchId == matchId,
+                            unlockedUntilMs = uiState.appState.chatUnlockedUntil[matchId] ?: 0L,
+                            onUnlockChat = { minutes -> viewModel.unlockChatForMinutes(matchId, minutes) },
                             onBack = { navController.popBackStack() },
                             onSendMessage = { viewModel.sendMessage(matchId, it) },
                             onOpenProfile = { viewModel.openProfileDetail(matchItem.profile) },

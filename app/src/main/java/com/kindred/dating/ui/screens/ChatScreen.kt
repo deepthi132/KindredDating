@@ -69,6 +69,8 @@ import com.kindred.dating.ui.viewmodel.MatchViewItem
 fun ChatScreen(
     matchItem: MatchViewItem,
     isTyping: Boolean,
+    unlockedUntilMs: Long = 0L,
+    onUnlockChat: (Int) -> Unit = {},
     onBack: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenProfile: () -> Unit,
@@ -79,6 +81,19 @@ fun ChatScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpiSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    var remainingMs by remember(unlockedUntilMs) {
+        androidx.compose.runtime.mutableLongStateOf((unlockedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L))
+    }
+
+    LaunchedEffect(unlockedUntilMs) {
+        while (true) {
+            val left = (unlockedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            remainingMs = left
+            if (left <= 0L) break
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
 
     LaunchedEffect(matchItem.messages.size, isTyping) {
         val total = matchItem.messages.size + if (isTyping) 1 else 0
@@ -280,64 +295,107 @@ fun ChatScreen(
             }
         }
 
-        // Composer bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = { showUpiSheet = true }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CurrencyRupee,
-                    contentDescription = "Send via Local UPI",
-                    tint = CoralPrimary
-                )
-            }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text("Message ${profile.name}...") },
-                shape = RoundedCornerShape(28.dp),
-                maxLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.background,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                    focusedBorderColor = CoralPrimary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            val canSend = draft.isNotBlank()
-            Box(
+        // Composer bar or ₹10 for 10 mins unlock gate
+        if (remainingMs <= 0L) {
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (canSend) Brush.linearGradient(listOf(CoralGlow, CoralPrimary, CoralDeep))
-                        else Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.surfaceVariant
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = { showUpiSheet = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = CoralPrimary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CurrencyRupee,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Unlock chat — ₹1 / min",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        } else {
+            val mins = (remainingMs / 1000L) / 60L
+            val secs = (remainingMs / 1000L) % 60L
+            Text(
+                text = "⏱️ Chat unlocked • %02d:%02d remaining".format(mins, secs),
+                style = MaterialTheme.typography.labelMedium,
+                color = CoralPrimary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CoralPrimary.copy(alpha = 0.08f))
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showUpiSheet = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CurrencyRupee,
+                        contentDescription = "Send via Local UPI",
+                        tint = CoralPrimary
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Message ${profile.name}...") },
+                    shape = RoundedCornerShape(28.dp),
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.background,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                        focusedBorderColor = CoralPrimary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                val canSend = draft.isNotBlank()
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (canSend) Brush.linearGradient(listOf(CoralGlow, CoralPrimary, CoralDeep))
+                            else Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                )
                             )
                         )
+                        .clickable(enabled = canSend) {
+                            onSendMessage(draft)
+                            draft = ""
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Send",
+                        tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
-                    .clickable(enabled = canSend) {
-                        onSendMessage(draft)
-                        draft = ""
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "Send",
-                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                }
             }
         }
     }
@@ -348,8 +406,11 @@ fun ChatScreen(
             onDismiss = { showUpiSheet = false },
             onPaymentSuccess = { amount, note, txnId ->
                 showUpiSheet = false
+                if (amount >= 1) {
+                    onUnlockChat(amount)
+                }
                 val notePart = if (note.isNotBlank()) " — \"$note\"" else ""
-                onSendMessage("💸 Sent ₹$amount via Local UPI ($txnId)$notePart")
+                onSendMessage("💸 Paid ₹$amount via Local UPI ($txnId)$notePart")
             }
         )
     }

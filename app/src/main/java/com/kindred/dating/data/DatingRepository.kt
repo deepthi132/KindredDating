@@ -277,5 +277,15 @@ class DatingRepository(
         return updated
     }
 
+    fun unlockChatForMinutes(current: PersistedAppState, matchId: String, minutes: Int): PersistedAppState {
+        val base = maxOf(current.chatUnlockedUntil[matchId] ?: 0L, clock())
+        val expiresAt = base + minutes.coerceAtLeast(1) * 60 * 1000L
+        val updated = current.copy(
+            chatUnlockedUntil = current.chatUnlockedUntil + (matchId to expiresAt)
+        )
+        store.save(updated)
+        return updated
+    }
+
     fun findProfile(id: String): DatingProfile? = allProfiles.firstOrNull { it.id == id }
 }

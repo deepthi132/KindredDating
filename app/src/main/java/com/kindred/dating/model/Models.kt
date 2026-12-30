@@ -109,5 +109,6 @@ data class PersistedAppState(
     val isAuthenticated: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val authEmail: String = "",
-    val authMethod: String = ""
+    val authMethod: String = "",
+    val chatUnlockedUntil: Map<String, Long> = emptyMap()
 )
