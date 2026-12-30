@@ -246,5 +246,36 @@ class DatingRepository(
         return fresh
     }
 
+    fun signIn(
+        current: PersistedAppState,
+        emailOrPhone: String,
+        method: String,
+        isSignUp: Boolean
+    ): PersistedAppState {
+        val updated = current.copy(
+            isAuthenticated = true,
+            authEmail = emailOrPhone.trim(),
+            authMethod = method,
+            hasCompletedOnboarding = if (isSignUp) false else current.hasCompletedOnboarding
+        )
+        store.save(updated)
+        return updated
+    }
+
+    fun completeProfileCreation(current: PersistedAppState, profile: UserProfile): PersistedAppState {
+        val updated = current.copy(
+            userProfile = profile,
+            hasCompletedOnboarding = true
+        )
+        store.save(updated)
+        return updated
+    }
+
+    fun signOut(current: PersistedAppState): PersistedAppState {
+        val updated = current.copy(isAuthenticated = false)
+        store.save(updated)
+        return updated
+    }
+
     fun findProfile(id: String): DatingProfile? = allProfiles.firstOrNull { it.id == id }
 }

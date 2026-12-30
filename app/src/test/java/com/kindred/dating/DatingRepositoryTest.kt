@@ -111,4 +111,26 @@ class DatingRepositoryTest {
         assertTrue(updated.matches.isEmpty())
         assertTrue(updated.messages.isEmpty())
     }
+
+    @Test
+    fun authAndProfileCreation_updatesStateAndPersists() {
+        val initial = repository.loadState()
+        assertFalse(initial.isAuthenticated)
+        assertFalse(initial.hasCompletedOnboarding)
+
+        val signedUp = repository.signIn(initial, "deepthi@kindred.app", "email", isSignUp = true)
+        assertTrue(signedUp.isAuthenticated)
+        assertFalse(signedUp.hasCompletedOnboarding)
+        assertEquals("deepthi@kindred.app", signedUp.authEmail)
+
+        val customProfile = signedUp.userProfile.copy(name = "Deepthi", city = "Hyderabad")
+        val onboarded = repository.completeProfileCreation(signedUp, customProfile)
+        assertTrue(onboarded.hasCompletedOnboarding)
+        assertEquals("Deepthi", onboarded.userProfile.name)
+        assertEquals("Hyderabad", onboarded.userProfile.city)
+
+        val signedOut = repository.signOut(onboarded)
+        assertFalse(signedOut.isAuthenticated)
+        assertTrue(signedOut.hasCompletedOnboarding)
+    }
 }

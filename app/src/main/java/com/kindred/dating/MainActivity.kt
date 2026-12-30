@@ -44,10 +44,12 @@ import androidx.navigation.navArgument
 import com.kindred.dating.ui.components.FilterBottomSheet
 import com.kindred.dating.ui.components.MatchCelebrationOverlay
 import com.kindred.dating.ui.components.ProfileDetailSheet
+import com.kindred.dating.ui.screens.AuthScreen
 import com.kindred.dating.ui.screens.ChatScreen
 import com.kindred.dating.ui.screens.DiscoverScreen
 import com.kindred.dating.ui.screens.EditProfileSheet
 import com.kindred.dating.ui.screens.MatchesScreen
+import com.kindred.dating.ui.screens.ProfileCreationScreen
 import com.kindred.dating.ui.screens.ProfileScreen
 import com.kindred.dating.ui.theme.CoralPrimary
 import com.kindred.dating.ui.theme.KindredTheme
@@ -71,7 +73,27 @@ class MainActivity : ComponentActivity() {
             val viewModel: DatingViewModel = viewModel(factory = DatingViewModel.Factory(repository))
             val uiState by viewModel.uiState.collectAsState()
             KindredTheme(darkTheme = uiState.appState.userProfile.darkMode) {
-                KindredRootApp(viewModel = viewModel)
+                when {
+                    !uiState.appState.isAuthenticated -> {
+                        AuthScreen(
+                            onSignIn = { emailOrPhone, isSignUp ->
+                                viewModel.signIn(emailOrPhone, isSignUp)
+                            },
+                            onDemoSignIn = { viewModel.signInDemo() }
+                        )
+                    }
+                    !uiState.appState.hasCompletedOnboarding -> {
+                        ProfileCreationScreen(
+                            initialProfile = uiState.appState.userProfile,
+                            onComplete = { profile ->
+                                viewModel.completeProfileCreation(profile)
+                            }
+                        )
+                    }
+                    else -> {
+                        KindredRootApp(viewModel = viewModel)
+                    }
+                }
             }
         }
     }

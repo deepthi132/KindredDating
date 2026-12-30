@@ -105,5 +105,9 @@ data class PersistedAppState(
     val messages: List<ChatMessage> = emptyList(),
     val filters: DiscoveryFilters = DiscoveryFilters(),
     val userProfile: UserProfile = UserProfile(),
-    val superLikesRemaining: Int = 5
+    val superLikesRemaining: Int = 5,
+    val isAuthenticated: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false,
+    val authEmail: String = "",
+    val authMethod: String = ""
 )

@@ -224,6 +224,51 @@ class DatingViewModel(
         _uiState.update { it.copy(snackbarMessage = msg) }
     }
 
+    fun signIn(emailOrPhone: String, isSignUp: Boolean) {
+        val method = if (emailOrPhone.contains("@")) "email" else "phone"
+        val updated = repository.signIn(
+            current = _uiState.value.appState,
+            emailOrPhone = emailOrPhone,
+            method = method,
+            isSignUp = isSignUp
+        )
+        val msg = if (isSignUp) "Account created! Let's set up your profile." else "Welcome back!"
+        _uiState.value = buildUiState(updated, snackbarMessage = msg)
+    }
+
+    fun signInDemo() {
+        val updated = repository.signIn(
+            current = _uiState.value.appState,
+            emailOrPhone = "aarav@kindred.app",
+            method = "demo",
+            isSignUp = false
+        ).let { state ->
+            if (!state.hasCompletedOnboarding) {
+                repository.completeProfileCreation(state, state.userProfile)
+            } else {
+                state
+            }
+        }
+        _uiState.value = buildUiState(updated, snackbarMessage = "Signed in with Demo Account")
+    }
+
+    fun completeProfileCreation(profile: UserProfile) {
+        val updated = repository.completeProfileCreation(_uiState.value.appState, profile)
+        _uiState.value = buildUiState(updated, snackbarMessage = "Profile ready! Start discovering.")
+    }
+
+    fun signOut() {
+        val updated = repository.signOut(_uiState.value.appState)
+        _uiState.value = buildUiState(
+            appState = updated,
+            activeCelebration = null,
+            detailProfile = null,
+            typingMatchId = null,
+            searchQuery = "",
+            snackbarMessage = "Signed out"
+        )
+    }
+
     fun getMatchItem(matchId: String): MatchViewItem? {
         return _uiState.value.matchItems.firstOrNull { it.profile.id == matchId }
     }
