@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Person
@@ -41,9 +42,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kindred.dating.model.DatingProfile
+import com.kindred.dating.model.UserRole
 import com.kindred.dating.ui.components.FilterBottomSheet
 import com.kindred.dating.ui.components.ProfileDetailSheet
 import com.kindred.dating.ui.components.SubscriptionSheet
+import com.kindred.dating.ui.components.VideoCallOverlay
+import com.kindred.dating.ui.screens.AdminScreen
 import com.kindred.dating.ui.screens.AuthScreen
 import com.kindred.dating.ui.screens.ChatScreen
 import com.kindred.dating.ui.screens.EditProfileSheet
@@ -51,6 +56,7 @@ import com.kindred.dating.ui.screens.MatchesScreen
 import com.kindred.dating.ui.screens.ProfileCreationScreen
 import com.kindred.dating.ui.screens.ProfileScreen
 import com.kindred.dating.ui.screens.UsersScreen
+import com.kindred.dating.ui.screens.WalletScreen
 import com.kindred.dating.ui.theme.CoralPrimary
 import com.kindred.dating.ui.theme.KindredTheme
 import com.kindred.dating.ui.viewmodel.DatingViewModel
@@ -62,6 +68,7 @@ private sealed class TabRoute(
 ) {
     data object Users : TabRoute("users", "Users", Icons.Rounded.Explore)
     data object Chats : TabRoute("chats", "Chats", Icons.Rounded.ChatBubble)
+    data object Wallet : TabRoute("wallet", "Wallet", Icons.Rounded.AccountBalanceWallet)
     data object Profile : TabRoute("profile", "Profile", Icons.Rounded.Person)
 }
 
@@ -76,10 +83,18 @@ class MainActivity : ComponentActivity() {
                 when {
                     !uiState.appState.isAuthenticated -> {
                         AuthScreen(
-                            onSignIn = { emailOrPhone, isSignUp ->
-                                viewModel.signIn(emailOrPhone, isSignUp)
+                            onSignIn = { emailOrPhone, isSignUp, role, referralCode ->
+                                viewModel.signIn(emailOrPhone, isSignUp, role, referralCode)
                             },
-                            onDemoSignIn = { viewModel.signInDemo() }
+                            onDemoSignIn = { role -> viewModel.signInDemo(role) }
+                        )
+                    }
+                    uiState.appState.userRole == UserRole.ADMIN -> {
+                        AdminScreen(
+                            appState = uiState.appState,
+                            onApproveWithdrawal = { viewModel.approveWithdrawal(it) },
+                            onRejectWithdrawal = { viewModel.rejectWithdrawal(it) },
+                            onSignOut = { viewModel.signOut() }
                         )
                     }
                     !uiState.appState.hasCompletedOnboarding -> {
@@ -110,8 +125,9 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
     var showFilters by remember { mutableStateOf(false) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showSubscription by remember { mutableStateOf(false) }
+    var activeVideoCallProfile by remember { mutableStateOf<DatingProfile?>(null) }
 
-    val tabs = remember { listOf(TabRoute.Users, TabRoute.Chats, TabRoute.Profile) }
+    val tabs = remember { listOf(TabRoute.Users, TabRoute.Chats, TabRoute.Wallet, TabRoute.Profile) }
     val showBottomBar = currentRoute in tabs.map { it.route }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -216,6 +232,16 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                     )
                 }
 
+                composable(TabRoute.Wallet.route) {
+                    WalletScreen(
+                        appState = uiState.appState,
+                        onRechargeMaleChat = { packs, txnId -> viewModel.rechargeMaleChat(packs, txnId) },
+                        onRechargeMaleVideo = { amt, txnId -> viewModel.rechargeMaleVideo(amt, txnId) },
+                        onRedeemFemalePoints = { pts -> viewModel.redeemFemalePoints(pts) },
+                        onRequestWithdrawal = { amt, upi -> viewModel.requestWithdrawal(amt, upi) }
+                    )
+                }
+
                 composable(TabRoute.Profile.route) {
                     ProfileScreen(
                         userProfile = uiState.appState.userProfile,
@@ -238,13 +264,30 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                 ) { entry ->
                     val profileId = entry.arguments?.getString("profileId").orEmpty()
                     val conversationItem = viewModel.getConversationItem(profileId)
+                    val chatStatusLabel = when (uiState.appState.userRole) {
+                        UserRole.MALE -> if (uiState.isSubscribed) {
+                            "✓ ${uiState.appState.subscriptionPlan.displayName} • ${uiState.subscriptionDaysRemaining}d left"
+                        } else {
+                            "⏱️ ${uiState.appState.maleChatMinutesRemaining} chat mins left • Video: ₹${uiState.appState.maleVideoBalanceInr}"
+                        }
+                        UserRole.FEMALE -> "✨ Free chat • ${uiState.appState.femaleRewardPoints} pts (${uiState.appState.femaleChatEligibleMinutes}/60m)"
+                        UserRole.ADMIN -> "Admin"
+                    }
                     ChatScreen(
                         matchItem = conversationItem,
                         isTyping = uiState.typingMatchId == profileId,
-                        isSubscribed = uiState.isSubscribed,
+                        isSubscribed = uiState.canChat,
                         activePlanName = uiState.appState.subscriptionPlan.displayName,
                         daysRemaining = uiState.subscriptionDaysRemaining,
+                        chatStatusLabel = chatStatusLabel,
                         onOpenSubscription = { showSubscription = true },
+                        onStartVideoCall = {
+                            if (uiState.appState.userRole == UserRole.MALE && uiState.appState.maleVideoBalanceInr < 1) {
+                                viewModel.showMessage("Recharge Video Wallet (min ₹10 = 10 mins) to start a video call")
+                            } else {
+                                activeVideoCallProfile = conversationItem.profile
+                            }
+                        },
                         onBack = { navController.popBackStack() },
                         onSendMessage = { viewModel.sendMessage(profileId, it) },
                         onOpenProfile = { viewModel.openProfileDetail(conversationItem.profile) },
@@ -304,6 +347,19 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                 onSubscribed = { plan, txnId ->
                     viewModel.subscribe(plan, txnId)
                     showSubscription = false
+                }
+            )
+        }
+
+        // Real-time Video Call overlay
+        activeVideoCallProfile?.let { callProfile ->
+            VideoCallOverlay(
+                profile = callProfile,
+                userRole = uiState.appState.userRole,
+                maleVideoBalanceInr = uiState.appState.maleVideoBalanceInr,
+                onEndCall = { durationSeconds ->
+                    viewModel.completeVideoCall(callProfile.id, durationSeconds)
+                    activeVideoCallProfile = null
                 }
             )
         }

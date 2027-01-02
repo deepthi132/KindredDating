@@ -113,4 +113,74 @@ class DatingRepositoryTest {
         assertFalse(signedOut.isAuthenticated)
         assertTrue(signedOut.hasCompletedOnboarding)
     }
+
+    @Test
+    fun maleChatPaymentAndReferral_creditsMinutesAndPreventsDuplicates() {
+        val initial = repository.loadState()
+        val recharged = repository.rechargeMaleChat(initial, packs = 1, txnId = "TXN_CHAT_1")
+        assertEquals(60, recharged.maleChatMinutesRemaining)
+
+        // Duplicate txnId should be ignored
+        val duplicate = repository.rechargeMaleChat(recharged, packs = 1, txnId = "TXN_CHAT_1")
+        assertEquals(60, duplicate.maleChatMinutesRemaining)
+
+        // Referral on new male sign-up credits +60 mins once
+        val referred = repository.signIn(
+            current = duplicate,
+            emailOrPhone = "newmale@kindred.app",
+            method = "email",
+            isSignUp = true,
+            role = com.kindred.dating.model.UserRole.MALE,
+            referralCode = "FRIEND99"
+        )
+        assertEquals(120, referred.maleChatMinutesRemaining)
+        assertEquals(1, referred.referralCount)
+    }
+
+    @Test
+    fun femaleChatRewardsAndRedemption_calculatesPointsAndPayouts() {
+        val initial = repository.loadState()
+        val after60 = repository.recordFemaleChatMinutes(initial, 60)
+        assertEquals(1, after60.femaleRewardPoints)
+
+        val after5940 = repository.recordFemaleChatMinutes(after60, 99 * 60)
+        assertEquals(100, after5940.femaleRewardPoints)
+
+        val redeemed = repository.redeemFemalePoints(after5940, 100)
+        assertEquals(0, redeemed.femaleRewardPoints)
+        assertEquals(1000, redeemed.femaleWalletBalanceInr)
+    }
+
+    @Test
+    fun videoCallBillingAndEarnings_tracksDurationAccurately() {
+        val initial = repository.loadState()
+        // Min recharge ₹10
+        val tooSmall = repository.rechargeMaleVideo(initial, 5, "VID_SMALL")
+        assertEquals(0, tooSmall.maleVideoBalanceInr)
+
+        val recharged = repository.rechargeMaleVideo(initial, 10, "VID_10")
+        assertEquals(10, recharged.maleVideoBalanceInr)
+
+        val afterCall = repository.completeVideoCall(recharged, "ananya", durationSeconds = 125) // 3 billed mins
+        assertEquals(7, afterCall.maleVideoBalanceInr)
+        assertEquals(1, afterCall.callHistory.size)
+
+        // Female earning: 12 mins = ₹10
+        val femaleState = repository.signIn(initial, "ananya@kindred.app", "email", false, com.kindred.dating.model.UserRole.FEMALE)
+        val afterFemaleCall = repository.completeVideoCall(femaleState, "kabir", durationSeconds = 12 * 60)
+        assertEquals(10, afterFemaleCall.femaleWalletBalanceInr)
+    }
+
+    @Test
+    fun withdrawalAndAdminApproval_updatesBalanceAndStatus() {
+        val initial = repository.loadState().copy(femaleWalletBalanceInr = 1000)
+        val requested = repository.requestWithdrawal(initial, 400, "ananya@upi")
+        assertEquals(600, requested.femaleWalletBalanceInr)
+        assertEquals(1, requested.withdrawalRequests.size)
+
+        val reqId = requested.withdrawalRequests.first().id
+        val rejected = repository.rejectWithdrawal(requested, reqId)
+        assertEquals(1000, rejected.femaleWalletBalanceInr)
+        assertEquals(com.kindred.dating.model.WithdrawalStatus.REJECTED, rejected.withdrawalRequests.first().status)
+    }
 }

@@ -57,14 +57,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kindred.dating.model.UserRole
 import com.kindred.dating.ui.theme.CoralPrimary
 
 @Composable
 fun AuthScreen(
-    onSignIn: (emailOrPhone: String, isSignUp: Boolean) -> Unit,
-    onDemoSignIn: () -> Unit
+    onSignIn: (emailOrPhone: String, isSignUp: Boolean, role: UserRole, referralCode: String) -> Unit,
+    onDemoSignIn: (UserRole) -> Unit
 ) {
     var isSignUp by remember { mutableStateOf(false) }
+    var selectedRole by remember { mutableStateOf(UserRole.MALE) }
+    var referralCode by remember { mutableStateOf("") }
     var usePhoneOtp by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -307,6 +310,35 @@ fun AuthScreen(
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        UserRole.entries.forEachIndexed { index, role ->
+                            SegmentedButton(
+                                selected = selectedRole == role,
+                                onClick = {
+                                    selectedRole = role
+                                    errorMessage = null
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = UserRole.entries.size)
+                            ) {
+                                Text(role.label, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    if (isSignUp && selectedRole == UserRole.MALE) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = referralCode,
+                            onValueChange = { referralCode = it.uppercase().take(12) },
+                            label = { Text("Referral code (optional, +60 free mins)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(20.dp))
 
                     Button(
@@ -319,14 +351,14 @@ fun AuthScreen(
                                         errorMessage = null
                                     }
                                     otpCode.length != 6 -> errorMessage = "Enter the 6-digit OTP."
-                                    else -> onSignIn("+91$phone", isSignUp)
+                                    else -> onSignIn("+91$phone", isSignUp, selectedRole, referralCode)
                                 }
                             } else {
                                 val trimmed = email.trim()
                                 when {
                                     trimmed.isEmpty() || !trimmed.contains("@") -> errorMessage = "Please enter a valid email address."
                                     password.length < 6 -> errorMessage = "Password must be at least 6 characters."
-                                    else -> onSignIn(trimmed, isSignUp)
+                                    else -> onSignIn(trimmed, isSignUp, selectedRole, referralCode)
                                 }
                             }
                         },
@@ -340,8 +372,8 @@ fun AuthScreen(
                             text = when {
                                 usePhoneOtp && !otpSent -> "Send OTP"
                                 usePhoneOtp && otpSent -> "Verify OTP & Continue"
-                                isSignUp -> "Create Account"
-                                else -> "Sign In"
+                                isSignUp -> "Create ${selectedRole.label} Account"
+                                else -> "Sign In as ${selectedRole.label}"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
@@ -356,23 +388,30 @@ fun AuthScreen(
                     ) {
                         HorizontalDivider(modifier = Modifier.weight(1f))
                         Text(
-                            text = "  or  ",
+                            text = "  Quick Demo  ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         HorizontalDivider(modifier = Modifier.weight(1f))
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    OutlinedButton(
-                        onClick = onDemoSignIn,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Continue with Demo Account")
+                        UserRole.entries.forEach { role ->
+                            OutlinedButton(
+                                onClick = { onDemoSignIn(role) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(role.label, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }

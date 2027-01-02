@@ -12,6 +12,7 @@ import com.kindred.dating.model.MatchRecord
 import com.kindred.dating.model.PersistedAppState
 import com.kindred.dating.model.SubscriptionPlan
 import com.kindred.dating.model.UserProfile
+import com.kindred.dating.model.UserRole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,8 @@ data class KindredUiState(
     val searchQuery: String = "",
     val snackbarMessage: String? = null,
     val isSubscribed: Boolean = false,
-    val subscriptionDaysRemaining: Int = 0
+    val subscriptionDaysRemaining: Int = 0,
+    val canChat: Boolean = false
 ) {
     val unreadMatchesCount: Int
         get() = appState.matches.count { it.hasUnread }
@@ -82,7 +84,8 @@ class DatingViewModel(
             searchQuery = searchQuery,
             snackbarMessage = snackbarMessage,
             isSubscribed = repository.isSubscriptionActive(appState),
-            subscriptionDaysRemaining = repository.subscriptionDaysRemaining(appState)
+            subscriptionDaysRemaining = repository.subscriptionDaysRemaining(appState),
+            canChat = repository.canUserChat(appState)
         )
     }
 
@@ -109,12 +112,19 @@ class DatingViewModel(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         val current = _uiState.value.appState
-        if (!repository.isSubscriptionActive(current)) {
-            _uiState.update { it.copy(snackbarMessage = "Subscribe to chat with anyone on Kindred") }
+        if (!repository.canUserChat(current)) {
+            _uiState.update { it.copy(snackbarMessage = "Recharge ₹12 for 60 mins or subscribe to chat") }
             return
         }
-        val updated = repository.sendMessage(current, profileId, trimmed, senderIsMe = true)
-        _uiState.value = buildUiState(updated, typingMatchId = profileId)
+        val afterSend = repository.sendMessage(current, profileId, trimmed, senderIsMe = true)
+        val afterBilling = when (afterSend.userRole) {
+            UserRole.MALE -> if (!repository.isSubscriptionActive(afterSend)) {
+                repository.consumeMaleChatMinute(afterSend, 1)
+            } else afterSend
+            UserRole.FEMALE -> repository.recordFemaleChatMinutes(afterSend, 1)
+            UserRole.ADMIN -> afterSend
+        }
+        _uiState.value = buildUiState(afterBilling, typingMatchId = profileId)
 
         val profile = repository.findProfile(profileId) ?: return
         viewModelScope.launch {
@@ -208,24 +218,43 @@ class DatingViewModel(
         _uiState.update { it.copy(snackbarMessage = msg) }
     }
 
-    fun signIn(emailOrPhone: String, isSignUp: Boolean) {
+    fun signIn(
+        emailOrPhone: String,
+        isSignUp: Boolean,
+        role: UserRole = UserRole.MALE,
+        referralCode: String = ""
+    ) {
         val method = if (emailOrPhone.contains("@")) "email" else "phone"
         val updated = repository.signIn(
             current = _uiState.value.appState,
             emailOrPhone = emailOrPhone,
             method = method,
-            isSignUp = isSignUp
+            isSignUp = isSignUp,
+            role = role,
+            referralCode = referralCode
         )
-        val msg = if (isSignUp) "Account created! Let's set up your profile." else "Welcome back!"
+        val msg = when {
+            role == UserRole.ADMIN -> "Signed in to Admin Dashboard"
+            isSignUp && referralCode.isNotBlank() && role == UserRole.MALE ->
+                "Account created! +60 free chat mins credited."
+            isSignUp -> "Account created! Let's set up your profile."
+            else -> "Welcome back!"
+        }
         _uiState.value = buildUiState(updated, snackbarMessage = msg)
     }
 
-    fun signInDemo() {
+    fun signInDemo(role: UserRole = UserRole.MALE) {
+        val email = when (role) {
+            UserRole.MALE -> "aarav@kindred.app"
+            UserRole.FEMALE -> "ananya@kindred.app"
+            UserRole.ADMIN -> "admin@kindred.app"
+        }
         val updated = repository.signIn(
             current = _uiState.value.appState,
-            emailOrPhone = "aarav@kindred.app",
+            emailOrPhone = email,
             method = "demo",
-            isSignUp = false
+            isSignUp = false,
+            role = role
         ).let { state ->
             if (!state.hasCompletedOnboarding) {
                 repository.completeProfileCreation(state, state.userProfile)
@@ -233,7 +262,54 @@ class DatingViewModel(
                 state
             }
         }
-        _uiState.value = buildUiState(updated, snackbarMessage = "Signed in with Demo Account")
+        _uiState.value = buildUiState(updated, snackbarMessage = "Signed in as ${role.label}")
+    }
+
+    fun rechargeMaleChat(packs: Int, txnId: String) {
+        val updated = repository.rechargeMaleChat(_uiState.value.appState, packs, txnId)
+        _uiState.value = buildUiState(
+            updated,
+            snackbarMessage = "Added ${packs * 60} chat minutes (₹${packs * 12})"
+        )
+    }
+
+    fun rechargeMaleVideo(amountInr: Int, txnId: String) {
+        val updated = repository.rechargeMaleVideo(_uiState.value.appState, amountInr, txnId)
+        _uiState.value = buildUiState(
+            updated,
+            snackbarMessage = "Video wallet recharged: ₹$amountInr ($amountInr mins)"
+        )
+    }
+
+    fun completeVideoCall(profileId: String, durationSeconds: Int) {
+        val updated = repository.completeVideoCall(_uiState.value.appState, profileId, durationSeconds)
+        val billedMins = ((durationSeconds + 59) / 60).coerceAtLeast(1)
+        val msg = if (_uiState.value.appState.userRole == UserRole.MALE) {
+            "Video call ended ($billedMins min${if (billedMins == 1) "" else "s"} billed)"
+        } else {
+            "Video call ended ($billedMins eligible min${if (billedMins == 1) "" else "s"} logged)"
+        }
+        _uiState.value = buildUiState(updated, snackbarMessage = msg)
+    }
+
+    fun redeemFemalePoints(points: Int) {
+        val updated = repository.redeemFemalePoints(_uiState.value.appState, points)
+        _uiState.value = buildUiState(updated, snackbarMessage = "Points redeemed to your wallet!")
+    }
+
+    fun requestWithdrawal(amountInr: Int, upiId: String) {
+        val updated = repository.requestWithdrawal(_uiState.value.appState, amountInr, upiId)
+        _uiState.value = buildUiState(updated, snackbarMessage = "Withdrawal request of ₹$amountInr submitted")
+    }
+
+    fun approveWithdrawal(requestId: String) {
+        val updated = repository.approveWithdrawal(_uiState.value.appState, requestId)
+        _uiState.value = buildUiState(updated, snackbarMessage = "Withdrawal approved")
+    }
+
+    fun rejectWithdrawal(requestId: String) {
+        val updated = repository.rejectWithdrawal(_uiState.value.appState, requestId)
+        _uiState.value = buildUiState(updated, snackbarMessage = "Withdrawal rejected & refunded")
     }
 
     fun completeProfileCreation(profile: UserProfile) {

@@ -136,7 +136,22 @@ data class PersistedAppState(
     val authMethod: String = "",
     val subscriptionPlan: SubscriptionPlan = SubscriptionPlan.FREE,
     val subscriptionExpiresAt: Long = 0L,
-    val subscriptionTxnId: String = ""
+    val subscriptionTxnId: String = "",
+    val userRole: UserRole = UserRole.MALE,
+    val maleChatMinutesRemaining: Int = 0,
+    val maleVideoBalanceInr: Int = 0,
+    val maleReferralCode: String = "KND7429",
+    val referralCount: Int = 0,
+    val usedReferralCodes: Set<String> = emptySet(),
+    val femaleChatEligibleMinutes: Int = 0,
+    val femaleRewardPoints: Int = 0,
+    val femaleVideoEligibleMinutes: Int = 0,
+    val femaleWalletBalanceInr: Int = 0,
+    val transactions: List<FinancialTransaction> = emptyList(),
+    val callHistory: List<CallRecord> = emptyList(),
+    val withdrawalRequests: List<WithdrawalRequest> = emptyList(),
+    val processedTxnIds: Set<String> = emptySet(),
+    val registeredUsers: List<RegisteredUserSummary> = emptyList()
 ) {
     fun isSubscriptionActive(nowMs: Long = System.currentTimeMillis()): Boolean {
         return subscriptionPlan != SubscriptionPlan.FREE && subscriptionExpiresAt > nowMs
@@ -149,3 +164,76 @@ data class PersistedAppState(
         return ((remainingMs + dayMs - 1) / dayMs).toInt().coerceAtLeast(1)
     }
 }
+
+@Serializable
+enum class UserRole(val label: String) {
+    MALE("Male"),
+    FEMALE("Female"),
+    ADMIN("Admin")
+}
+
+@Serializable
+enum class TransactionCategory(val label: String) {
+    CHAT_PAYMENT("Chat Payment"),
+    CHAT_REFERRAL_CREDIT("Referral Chat Credit"),
+    CHAT_REWARD_EARNING("Chat Reward Points"),
+    CHAT_REWARD_REDEMPTION("Points Redemption"),
+    VIDEO_CALL_RECHARGE("Video Call Recharge"),
+    VIDEO_CALL_CHARGE("Video Call Charge"),
+    VIDEO_CALL_EARNING("Video Call Earning"),
+    WITHDRAWAL("Withdrawal")
+}
+
+@Serializable
+enum class WithdrawalStatus(val label: String) {
+    PENDING("Pending"),
+    APPROVED("Approved"),
+    REJECTED("Rejected")
+}
+
+@Serializable
+data class FinancialTransaction(
+    val id: String,
+    val role: UserRole,
+    val userLabel: String,
+    val category: TransactionCategory,
+    val amountInr: Int = 0,
+    val minutesDelta: Int = 0,
+    val pointsDelta: Int = 0,
+    val description: String,
+    val referenceId: String = "",
+    val timestamp: Long
+)
+
+@Serializable
+data class CallRecord(
+    val id: String,
+    val profileId: String,
+    val profileName: String,
+    val durationSeconds: Int,
+    val billedMinutes: Int,
+    val amountInr: Int,
+    val isMaleCaller: Boolean,
+    val timestamp: Long
+)
+
+@Serializable
+data class WithdrawalRequest(
+    val id: String,
+    val userLabel: String,
+    val amountInr: Int,
+    val upiId: String,
+    val status: WithdrawalStatus = WithdrawalStatus.PENDING,
+    val requestedAt: Long,
+    val processedAt: Long? = null
+)
+
+@Serializable
+data class RegisteredUserSummary(
+    val id: String,
+    val name: String,
+    val role: UserRole,
+    val emailOrPhone: String,
+    val isVerified: Boolean = true,
+    val createdAt: Long = 0L
+)

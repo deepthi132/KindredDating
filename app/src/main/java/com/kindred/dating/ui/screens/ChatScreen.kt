@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -72,7 +73,9 @@ fun ChatScreen(
     isSubscribed: Boolean,
     activePlanName: String,
     daysRemaining: Int,
+    chatStatusLabel: String = "",
     onOpenSubscription: () -> Unit,
+    onStartVideoCall: () -> Unit = {},
     onBack: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenProfile: () -> Unit,
@@ -160,6 +163,14 @@ fun ChatScreen(
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            IconButton(onClick = onStartVideoCall) {
+                Icon(
+                    imageVector = Icons.Rounded.Videocam,
+                    contentDescription = "Start Video Call",
+                    tint = CoralPrimary
+                )
             }
 
             Box {
@@ -312,7 +323,9 @@ fun ChatScreen(
             }
         } else {
             Text(
-                text = "✓ $activePlanName • $daysRemaining day${if (daysRemaining == 1) "" else "s"} left",
+                text = chatStatusLabel.ifBlank {
+                    "✓ $activePlanName • $daysRemaining day${if (daysRemaining == 1) "" else "s"} left"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = CoralPrimary,
                 modifier = Modifier
