@@ -4,11 +4,9 @@ import com.kindred.dating.data.DatingRepository
 import com.kindred.dating.data.InMemoryStateStore
 import com.kindred.dating.data.SampleData
 import com.kindred.dating.model.DiscoveryFilters
-import com.kindred.dating.model.SwipeDirection
+import com.kindred.dating.model.SubscriptionPlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,84 +28,66 @@ class DatingRepositoryTest {
     }
 
     @Test
-    fun initialState_seedsMatchAndExcludesFromDeck() {
+    fun initialState_returnsAllUsersAndDefaultFreePlan() {
         val state = repository.loadState()
-        assertEquals(1, state.matches.size)
-        assertEquals("ananya", state.matches.first().profileId)
-        assertEquals(1, state.messages.size)
-        val deck = repository.getDiscoveryDeck(state)
-        assertFalse(deck.any { it.id == "ananya" })
+        assertEquals(SampleData.profiles.size, repository.getFilteredUsers(state).size)
+        assertFalse(repository.isSubscriptionActive(state))
+        assertEquals(SubscriptionPlan.FREE, state.subscriptionPlan)
     }
 
     @Test
-    fun swipeRight_onMutualLike_createsMatch() {
-        val initial = repository.loadState()
-        val result = repository.swipe(initial, "meera", SwipeDirection.RIGHT)
-        assertNotNull(result.createdMatch)
-        assertEquals("meera", result.createdMatch?.id)
-        assertTrue(result.state.matches.any { it.profileId == "meera" })
-        assertFalse(repository.getDiscoveryDeck(result.state).any { it.id == "meera" })
-    }
-
-    @Test
-    fun swipeRight_onNonMutualLike_doesNotMatch() {
-        val initial = repository.loadState()
-        val result = repository.swipe(initial, "arjun", SwipeDirection.RIGHT)
-        assertNull(result.createdMatch)
-        assertFalse(result.state.matches.any { it.profileId == "arjun" })
-    }
-
-    @Test
-    fun superLike_alwaysMatchesAndDecrementsCounter() {
-        val initial = repository.loadState()
-        val result = repository.swipe(initial, "arjun", SwipeDirection.SUPER_LIKE)
-        assertNotNull(result.createdMatch)
-        assertEquals("arjun", result.createdMatch?.id)
-        assertEquals(initial.superLikesRemaining - 1, result.state.superLikesRemaining)
-    }
-
-    @Test
-    fun rewindLastSwipe_restoresProfileAndSuperLike() {
-        val initial = repository.loadState()
-        val swiped = repository.swipe(initial, "arjun", SwipeDirection.SUPER_LIKE)
-        assertEquals(4, swiped.state.superLikesRemaining)
-
-        val rewound = repository.rewindLastSwipe(swiped.state)
-        assertEquals(5, rewound.superLikesRemaining)
-        assertFalse(rewound.matches.any { it.profileId == "arjun" })
-        assertTrue(repository.getDiscoveryDeck(rewound).any { it.id == "arjun" })
-    }
-
-    @Test
-    fun filters_narrowDeckByDistanceAgeAndVerified() {
+    fun filtersAndSearch_narrowUsersDirectory() {
         val initial = repository.loadState()
         val filtered = repository.updateFilters(
             initial,
             DiscoveryFilters(minAge = 24, maxAge = 28, maxDistanceKm = 10, verifiedOnly = true)
         )
-        val deck = repository.getDiscoveryDeck(filtered)
-        assertTrue(deck.all { it.age in 24..28 && it.distanceKm <= 10 && it.isVerified })
-        assertTrue(deck.any { it.id == "meera" })
-        assertTrue(deck.any { it.id == "diya" })
+        val users = repository.getFilteredUsers(filtered)
+        assertTrue(users.all { it.age in 24..28 && it.distanceKm <= 10 && it.isVerified })
+        assertTrue(users.any { it.id == "meera" })
+        assertTrue(users.any { it.id == "diya" })
+
+        val searched = repository.getFilteredUsers(filtered, query = "meera")
+        assertEquals(1, searched.size)
+        assertEquals("meera", searched.first().id)
     }
 
     @Test
-    fun sendMessage_marksUnreadBasedOnSenderAndPersists() {
+    fun sendMessage_requiresActiveSubscription() {
         val initial = repository.loadState()
-        val afterUserMsg = repository.sendMessage(initial, "ananya", "Definitely pour-over!", senderIsMe = true)
-        assertFalse(afterUserMsg.matches.first { it.profileId == "ananya" }.hasUnread)
-        assertEquals(2, afterUserMsg.messages.size)
+        val blocked = repository.sendMessage(initial, "meera", "Hey Meera!", senderIsMe = true)
+        assertEquals(initial.messages.size, blocked.messages.size)
+        assertFalse(blocked.matches.any { it.profileId == "meera" })
+
+        val subscribed = repository.subscribe(initial, SubscriptionPlan.WEEKLY, "SUB12345")
+        assertTrue(repository.isSubscriptionActive(subscribed))
+        assertEquals(7, repository.subscriptionDaysRemaining(subscribed))
+
+        val sent = repository.sendMessage(subscribed, "meera", "Hey Meera!", senderIsMe = true)
+        assertEquals(initial.messages.size + 1, sent.messages.size)
+        assertTrue(sent.matches.any { it.profileId == "meera" })
+        assertFalse(sent.matches.first { it.profileId == "meera" }.hasUnread)
 
         fakeClock += 5_000L
-        val afterReply = repository.sendMessage(afterUserMsg, "ananya", "Love that!", senderIsMe = false)
-        assertTrue(afterReply.matches.first { it.profileId == "ananya" }.hasUnread)
-        assertEquals(3, afterReply.messages.size)
+        val afterReply = repository.sendMessage(sent, "meera", "Hey!", senderIsMe = false)
+        assertTrue(afterReply.matches.first { it.profileId == "meera" }.hasUnread)
     }
 
     @Test
-    fun unmatch_removesMatchAndMessages() {
+    fun subscription_expiresAfterDuration() {
         val initial = repository.loadState()
-        val updated = repository.unmatch(initial, "ananya")
+        val subscribed = repository.subscribe(initial, SubscriptionPlan.WEEKLY, "SUB999")
+        assertTrue(repository.isSubscriptionActive(subscribed))
+
+        fakeClock += 8L * 24 * 60 * 60 * 1000
+        assertFalse(repository.isSubscriptionActive(subscribed))
+        assertEquals(0, repository.subscriptionDaysRemaining(subscribed))
+    }
+
+    @Test
+    fun deleteConversation_removesThreadAndMessages() {
+        val initial = repository.loadState()
+        val updated = repository.deleteConversation(initial, "ananya")
         assertTrue(updated.matches.isEmpty())
         assertTrue(updated.messages.isEmpty())
     }

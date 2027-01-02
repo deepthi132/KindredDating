@@ -78,12 +78,12 @@ fun MatchesScreen(
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Text(
-                    text = "Matches",
+                    text = "Chats",
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${matches.size} mutual connection${if (matches.size == 1) "" else "s"}",
+                    text = "${matches.size} conversation${if (matches.size == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -93,7 +93,7 @@ fun MatchesScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("Search matches or messages") },
+                    placeholder = { Text("Search people or messages") },
                     leadingIcon = {
                         Icon(Icons.Rounded.Search, contentDescription = null)
                     },
@@ -135,13 +135,13 @@ fun MatchesScreen(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "No matches yet",
+                            text = "No conversations yet",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Swipe right or send a Super Like in Discovery to spark a conversation.",
+                            text = "Browse the Users tab and tap Chat on anyone to start talking.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

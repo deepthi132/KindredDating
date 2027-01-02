@@ -236,7 +236,7 @@ object SampleData {
             lower.contains("food") || lower.contains("cook") || lower.contains("dinner") || lower.contains("dosa") ->
                 "Say no more — good food is the fastest way to win me over. Should we make it a Friday evening plan?"
             lower.contains("hi") || lower.contains("hey") || lower.contains("hello") ->
-                "Hey! So happy we matched 😊 How's your week looking so far?"
+                "Hey! So nice to hear from you 😊 How's your week looking so far?"
             lower.contains("?") ->
                 "Honestly? I love that question. Let's definitely dig into it in person over something warm and delicious."
             else ->

@@ -4,10 +4,8 @@ import android.content.Context
 import com.kindred.dating.model.ChatMessage
 import com.kindred.dating.model.DatingProfile
 import com.kindred.dating.model.DiscoveryFilters
-import com.kindred.dating.model.MatchRecord
 import com.kindred.dating.model.PersistedAppState
-import com.kindred.dating.model.SwipeDirection
-import com.kindred.dating.model.SwipeRecord
+import com.kindred.dating.model.SubscriptionPlan
 import com.kindred.dating.model.UserProfile
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -57,11 +55,6 @@ class InMemoryStateStore : StateStore {
     }
 }
 
-data class SwipeResult(
-    val state: PersistedAppState,
-    val createdMatch: DatingProfile?
-)
-
 class DatingRepository(
     private val store: StateStore,
     private val allProfiles: List<DatingProfile> = SampleData.profiles,
@@ -73,97 +66,63 @@ class DatingRepository(
 
     private fun defaultSeedState(): PersistedAppState {
         return PersistedAppState(
-            swipes = listOf(
-                SwipeRecord(
-                    profileId = "ananya",
-                    direction = SwipeDirection.SUPER_LIKE,
-                    timestamp = clock() - 1000L * 60 * 60 * 5
-                )
-            ),
             matches = SampleData.initialMatches.map { it.copy(matchedAt = clock() - 1000L * 60 * 60 * 5) },
             messages = SampleData.initialMessages.map { it.copy(timestamp = clock() - 1000L * 60 * 60 * 4) },
             filters = DiscoveryFilters(),
-            userProfile = UserProfile(),
-            superLikesRemaining = 5
+            userProfile = UserProfile()
         )
     }
 
-    fun getDiscoveryDeck(state: PersistedAppState): List<DatingProfile> {
-        val swipedIds = state.swipes.map { it.profileId }.toSet()
+    fun getAllProfiles(): List<DatingProfile> = allProfiles
+
+    fun getFilteredUsers(state: PersistedAppState, query: String = ""): List<DatingProfile> {
         val f = state.filters
+        val trimmed = query.trim()
         return allProfiles.filter { p ->
-            p.id !in swipedIds &&
-                p.age in f.minAge..f.maxAge &&
+            val matchesFilters = p.age in f.minAge..f.maxAge &&
                 p.distanceKm <= f.maxDistanceKm &&
                 (!f.verifiedOnly || p.isVerified) &&
                 (f.lookingForFilter == "All" || p.lookingFor.equals(f.lookingForFilter, ignoreCase = true))
+            val matchesQuery = trimmed.isEmpty() ||
+                p.name.contains(trimmed, ignoreCase = true) ||
+                p.city.contains(trimmed, ignoreCase = true) ||
+                p.occupation.contains(trimmed, ignoreCase = true) ||
+                p.interests.any { it.contains(trimmed, ignoreCase = true) }
+            matchesFilters && matchesQuery
         }
     }
 
-    fun swipe(
+    fun isSubscriptionActive(state: PersistedAppState): Boolean {
+        return state.isSubscriptionActive(clock())
+    }
+
+    fun subscriptionDaysRemaining(state: PersistedAppState): Int {
+        return state.subscriptionDaysRemaining(clock())
+    }
+
+    fun subscribe(
         current: PersistedAppState,
-        profileId: String,
-        direction: SwipeDirection
-    ): SwipeResult {
-        val profile = allProfiles.firstOrNull { it.id == profileId }
-            ?: return SwipeResult(current, null)
-
-        val effectiveDirection = if (direction == SwipeDirection.SUPER_LIKE && current.superLikesRemaining <= 0) {
-            SwipeDirection.RIGHT
-        } else {
-            direction
-        }
-
+        plan: SubscriptionPlan,
+        txnId: String
+    ): PersistedAppState {
+        if (plan == SubscriptionPlan.FREE) return cancelSubscription(current)
         val now = clock()
-        val record = SwipeRecord(profileId, effectiveDirection, now)
-        val newSuperLikes = if (effectiveDirection == SwipeDirection.SUPER_LIKE) {
-            (current.superLikesRemaining - 1).coerceAtLeast(0)
-        } else {
-            current.superLikesRemaining
-        }
-
-        val alreadyMatched = current.matches.any { it.profileId == profileId }
-        val isMatch = !alreadyMatched &&
-            (effectiveDirection == SwipeDirection.SUPER_LIKE ||
-                (effectiveDirection == SwipeDirection.RIGHT && profile.likesYou))
-
-        val newMatches = if (isMatch) {
-            listOf(
-                MatchRecord(
-                    profileId = profileId,
-                    matchedAt = now,
-                    isSuperLike = effectiveDirection == SwipeDirection.SUPER_LIKE,
-                    hasUnread = true
-                )
-            ) + current.matches
-        } else {
-            current.matches
-        }
-
+        val base = maxOf(current.subscriptionExpiresAt, now)
+        val durationMs = plan.durationDays.toLong() * 24L * 60 * 60 * 1000
         val updated = current.copy(
-            swipes = current.swipes + record,
-            matches = newMatches,
-            superLikesRemaining = newSuperLikes
+            subscriptionPlan = plan,
+            subscriptionExpiresAt = base + durationMs,
+            subscriptionTxnId = txnId
         )
         store.save(updated)
-        return SwipeResult(updated, if (isMatch) profile else null)
+        return updated
     }
 
-    fun rewindLastSwipe(current: PersistedAppState): PersistedAppState {
-        val last = current.swipes.lastOrNull() ?: return current
-        val updatedSwipes = current.swipes.dropLast(1)
-        val updatedMatches = current.matches.filterNot { it.profileId == last.profileId }
-        val updatedMessages = current.messages.filterNot { it.matchId == last.profileId }
-        val restoredSuperLikes = if (last.direction == SwipeDirection.SUPER_LIKE) {
-            (current.superLikesRemaining + 1).coerceAtMost(5)
-        } else {
-            current.superLikesRemaining
-        }
+    fun cancelSubscription(current: PersistedAppState): PersistedAppState {
         val updated = current.copy(
-            swipes = updatedSwipes,
-            matches = updatedMatches,
-            messages = updatedMessages,
-            superLikesRemaining = restoredSuperLikes
+            subscriptionPlan = SubscriptionPlan.FREE,
+            subscriptionExpiresAt = 0L,
+            subscriptionTxnId = ""
         )
         store.save(updated)
         return updated
@@ -171,25 +130,41 @@ class DatingRepository(
 
     fun sendMessage(
         current: PersistedAppState,
-        matchId: String,
+        profileId: String,
         text: String,
         senderIsMe: Boolean
     ): PersistedAppState {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return current
+        if (allProfiles.none { it.id == profileId }) return current
+        if (senderIsMe && !isSubscriptionActive(current)) return current
+
+        val now = clock()
         val msg = ChatMessage(
             id = UUID.randomUUID().toString(),
-            matchId = matchId,
+            matchId = profileId,
             senderIsMe = senderIsMe,
             text = trimmed,
-            timestamp = clock()
+            timestamp = now
         )
-        val updatedMatches = current.matches.map { match ->
-            if (match.profileId == matchId) {
-                match.copy(hasUnread = !senderIsMe)
-            } else {
-                match
+        val existing = current.matches.any { it.profileId == profileId }
+        val updatedMatches = if (existing) {
+            current.matches.map { match ->
+                if (match.profileId == profileId) {
+                    match.copy(hasUnread = !senderIsMe)
+                } else {
+                    match
+                }
             }
+        } else {
+            listOf(
+                com.kindred.dating.model.MatchRecord(
+                    profileId = profileId,
+                    matchedAt = now,
+                    isSuperLike = false,
+                    hasUnread = !senderIsMe
+                )
+            ) + current.matches
         }
         val updated = current.copy(
             messages = current.messages + msg,
@@ -199,9 +174,9 @@ class DatingRepository(
         return updated
     }
 
-    fun markMatchRead(current: PersistedAppState, matchId: String): PersistedAppState {
+    fun markConversationRead(current: PersistedAppState, profileId: String): PersistedAppState {
         val updatedMatches = current.matches.map {
-            if (it.profileId == matchId) it.copy(hasUnread = false) else it
+            if (it.profileId == profileId) it.copy(hasUnread = false) else it
         }
         val updated = current.copy(matches = updatedMatches)
         store.save(updated)
@@ -220,20 +195,10 @@ class DatingRepository(
         return updated
     }
 
-    fun unmatch(current: PersistedAppState, matchId: String): PersistedAppState {
+    fun deleteConversation(current: PersistedAppState, profileId: String): PersistedAppState {
         val updated = current.copy(
-            matches = current.matches.filterNot { it.profileId == matchId },
-            messages = current.messages.filterNot { it.matchId == matchId }
-        )
-        store.save(updated)
-        return updated
-    }
-
-    fun resetDeckKeepMatches(current: PersistedAppState): PersistedAppState {
-        val matchedIds = current.matches.map { it.profileId }.toSet()
-        val updated = current.copy(
-            swipes = current.swipes.filter { it.profileId in matchedIds },
-            superLikesRemaining = 5
+            matches = current.matches.filterNot { it.profileId == profileId },
+            messages = current.messages.filterNot { it.matchId == profileId }
         )
         store.save(updated)
         return updated
@@ -273,16 +238,6 @@ class DatingRepository(
 
     fun signOut(current: PersistedAppState): PersistedAppState {
         val updated = current.copy(isAuthenticated = false)
-        store.save(updated)
-        return updated
-    }
-
-    fun unlockChatForMinutes(current: PersistedAppState, matchId: String, minutes: Int): PersistedAppState {
-        val base = maxOf(current.chatUnlockedUntil[matchId] ?: 0L, clock())
-        val expiresAt = base + minutes.coerceAtLeast(1) * 60 * 1000L
-        val updated = current.copy(
-            chatUnlockedUntil = current.chatUnlockedUntil + (matchId to expiresAt)
-        )
         store.save(updated)
         return updated
     }

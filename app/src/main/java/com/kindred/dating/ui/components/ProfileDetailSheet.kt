@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kindred.dating.model.DatingProfile
-import com.kindred.dating.model.SwipeDirection
 import com.kindred.dating.ui.theme.AmberSuper
 import com.kindred.dating.ui.theme.CoralPrimary
 import com.kindred.dating.ui.theme.MintLike
@@ -60,10 +59,8 @@ import com.kindred.dating.ui.theme.SlatePass
 fun ProfileDetailSheet(
     profile: DatingProfile,
     sharedInterests: Set<String>,
-    showSwipeActions: Boolean,
-    isMatched: Boolean = false,
-    onSwipe: (SwipeDirection) -> Unit = {},
-    onUnmatch: (() -> Unit)? = null,
+    isSubscribed: Boolean,
+    onChatClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -80,7 +77,7 @@ fun ProfileDetailSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = if (showSwipeActions) 104.dp else 32.dp)
+                    .padding(bottom = 96.dp)
             ) {
                 // Hero photo
                 Box(
@@ -244,71 +241,36 @@ fun ProfileDetailSheet(
                         }
                     }
 
-                    if (isMatched && onUnmatch != null) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            TextButton(onClick = onUnmatch) {
-                                Text(
-                                    text = "Unmatch ${profile.name}",
-                                    color = CoralPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
-            if (showSwipeActions) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
-                                    MaterialTheme.colorScheme.background
-                                )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                MaterialTheme.colorScheme.background
                             )
                         )
-                        .padding(horizontal = 44.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                    )
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = onChatClick,
+                    shape = RoundedCornerShape(50),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = CoralPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
                 ) {
-                    FloatingActionButton(
-                        onClick = { onSwipe(SwipeDirection.LEFT) },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = SlatePass,
-                        elevation = FloatingActionButtonDefaults.elevation(6.dp),
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Pass", modifier = Modifier.size(28.dp))
-                    }
-                    FloatingActionButton(
-                        onClick = { onSwipe(SwipeDirection.SUPER_LIKE) },
-                        shape = CircleShape,
-                        containerColor = AmberSuper,
-                        contentColor = Color.White,
-                        elevation = FloatingActionButtonDefaults.elevation(6.dp),
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Icon(Icons.Rounded.Star, contentDescription = "Super Like", modifier = Modifier.size(25.dp))
-                    }
-                    FloatingActionButton(
-                        onClick = { onSwipe(SwipeDirection.RIGHT) },
-                        shape = CircleShape,
-                        containerColor = MintLike,
-                        contentColor = Color.White,
-                        elevation = FloatingActionButtonDefaults.elevation(6.dp),
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Icon(Icons.Rounded.Favorite, contentDescription = "Like", modifier = Modifier.size(28.dp))
-                    }
+                    Text(
+                        text = if (isSubscribed) "Chat with ${profile.name}" else "Subscribe & Chat with ${profile.name}",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

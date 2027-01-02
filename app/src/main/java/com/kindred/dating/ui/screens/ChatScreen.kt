@@ -69,31 +69,20 @@ import com.kindred.dating.ui.viewmodel.MatchViewItem
 fun ChatScreen(
     matchItem: MatchViewItem,
     isTyping: Boolean,
-    unlockedUntilMs: Long = 0L,
-    onUnlockChat: (Int) -> Unit = {},
+    isSubscribed: Boolean,
+    activePlanName: String,
+    daysRemaining: Int,
+    onOpenSubscription: () -> Unit,
     onBack: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenProfile: () -> Unit,
-    onUnmatch: () -> Unit
+    onDeleteConversation: () -> Unit
 ) {
     val profile = matchItem.profile
     var draft by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpiSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-
-    var remainingMs by remember(unlockedUntilMs) {
-        androidx.compose.runtime.mutableLongStateOf((unlockedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L))
-    }
-
-    LaunchedEffect(unlockedUntilMs) {
-        while (true) {
-            val left = (unlockedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
-            remainingMs = left
-            if (left <= 0L) break
-            kotlinx.coroutines.delay(1000L)
-        }
-    }
 
     LaunchedEffect(matchItem.messages.size, isTyping) {
         val total = matchItem.messages.size + if (isTyping) 1 else 0
@@ -189,10 +178,10 @@ fun ChatScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Unmatch ${profile.name}", color = CoralPrimary) },
+                        text = { Text("Delete conversation", color = CoralPrimary) },
                         onClick = {
                             menuExpanded = false
-                            onUnmatch()
+                            onDeleteConversation()
                         }
                     )
                 }
@@ -229,13 +218,14 @@ fun ChatScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "You matched with ${profile.name}!",
+                            text = "Start chatting with ${profile.name}",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Tap an icebreaker below or write something playful.",
+                            text = if (isSubscribed) "Tap an icebreaker below or write something playful."
+                            else "Subscribe to send messages to ${profile.name} and anyone else.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -271,8 +261,8 @@ fun ChatScreen(
             }
         }
 
-        // Icebreaker chips when thread is short
-        if (matchItem.messages.size <= 1) {
+        // Icebreaker chips when thread is short and subscribed
+        if (isSubscribed && matchItem.messages.size <= 1) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -295,8 +285,8 @@ fun ChatScreen(
             }
         }
 
-        // Composer bar or ₹10 for 10 mins unlock gate
-        if (remainingMs <= 0L) {
+        // Composer bar or subscription gate
+        if (!isSubscribed) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,7 +295,7 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 androidx.compose.material3.Button(
-                    onClick = { showUpiSheet = true },
+                    onClick = onOpenSubscription,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
@@ -314,23 +304,15 @@ fun ChatScreen(
                         containerColor = CoralPrimary
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CurrencyRupee,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Unlock chat — ₹1 / min",
+                        text = "Subscribe to Chat with ${profile.name}",
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         } else {
-            val mins = (remainingMs / 1000L) / 60L
-            val secs = (remainingMs / 1000L) % 60L
             Text(
-                text = "⏱️ Chat unlocked • %02d:%02d remaining".format(mins, secs),
+                text = "✓ $activePlanName • $daysRemaining day${if (daysRemaining == 1) "" else "s"} left",
                 style = MaterialTheme.typography.labelMedium,
                 color = CoralPrimary,
                 modifier = Modifier
@@ -406,9 +388,6 @@ fun ChatScreen(
             onDismiss = { showUpiSheet = false },
             onPaymentSuccess = { amount, note, txnId ->
                 showUpiSheet = false
-                if (amount >= 1) {
-                    onUnlockChat(amount)
-                }
                 val notePart = if (note.isNotBlank()) " — \"$note\"" else ""
                 onSendMessage("💸 Paid ₹$amount via Local UPI ($txnId)$notePart")
             }

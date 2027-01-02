@@ -56,14 +56,15 @@ import com.kindred.dating.ui.theme.MintLike
 @Composable
 fun ProfileScreen(
     userProfile: UserProfile,
-    likesSent: Int,
-    matchesCount: Int,
-    superLikesRemaining: Int,
+    chatsCount: Int,
+    isSubscribed: Boolean,
+    subscriptionPlanName: String,
+    daysRemaining: Int,
+    onOpenSubscription: () -> Unit,
     onEditProfile: () -> Unit,
     onOpenFilters: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onToggleDiscoveryPaused: (Boolean) -> Unit,
-    onResetDeck: () -> Unit,
     onResetAll: () -> Unit
 ) {
     val completion = userProfile.completionPercent()
@@ -201,9 +202,19 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            StatCard("Likes Sent", "$likesSent", CoralPrimary, Modifier.weight(1f))
-            StatCard("Matches", "$matchesCount", MintLike, Modifier.weight(1f))
-            StatCard("Super Likes", "$superLikesRemaining", AmberSuper, Modifier.weight(1f))
+            StatCard("Chats", "$chatsCount", MintLike, Modifier.weight(1f))
+            StatCard(
+                "Plan",
+                if (isSubscribed) subscriptionPlanName else "Free",
+                if (isSubscribed) AmberSuper else CoralPrimary,
+                Modifier.weight(1f)
+            )
+            StatCard(
+                "Days Left",
+                if (isSubscribed) "${daysRemaining}d" else "—",
+                CoralPrimary,
+                Modifier.weight(1f)
+            )
         }
 
         // Preferences Card
@@ -225,8 +236,8 @@ fun ProfileScreen(
                 )
                 PreferenceToggleRow(
                     icon = Icons.Rounded.PauseCircleOutline,
-                    title = "Pause discovery",
-                    subtitle = "Hide yourself from new swipes",
+                    title = "Hide my profile",
+                    subtitle = "Hide yourself from the user directory",
                     checked = userProfile.discoveryPaused,
                     onCheckedChange = onToggleDiscoveryPaused
                 )
@@ -244,6 +255,19 @@ fun ProfileScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Button(
+                    onClick = onOpenSubscription,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text(
+                        text = if (isSubscribed) "Manage Subscription ($subscriptionPlanName)" else "Upgrade to Chat with Anyone",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 OutlinedButton(
                     onClick = onOpenFilters,
                     shape = RoundedCornerShape(50),
@@ -253,18 +277,7 @@ fun ProfileScreen(
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Discovery Filters")
-                }
-                OutlinedButton(
-                    onClick = onResetDeck,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Refresh Unmatched Deck")
+                    Text("Directory Filters")
                 }
                 OutlinedButton(
                     onClick = onResetAll,

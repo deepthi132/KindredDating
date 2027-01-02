@@ -42,15 +42,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kindred.dating.ui.components.FilterBottomSheet
-import com.kindred.dating.ui.components.MatchCelebrationOverlay
 import com.kindred.dating.ui.components.ProfileDetailSheet
+import com.kindred.dating.ui.components.SubscriptionSheet
 import com.kindred.dating.ui.screens.AuthScreen
 import com.kindred.dating.ui.screens.ChatScreen
-import com.kindred.dating.ui.screens.DiscoverScreen
 import com.kindred.dating.ui.screens.EditProfileSheet
 import com.kindred.dating.ui.screens.MatchesScreen
 import com.kindred.dating.ui.screens.ProfileCreationScreen
 import com.kindred.dating.ui.screens.ProfileScreen
+import com.kindred.dating.ui.screens.UsersScreen
 import com.kindred.dating.ui.theme.CoralPrimary
 import com.kindred.dating.ui.theme.KindredTheme
 import com.kindred.dating.ui.viewmodel.DatingViewModel
@@ -60,8 +60,8 @@ private sealed class TabRoute(
     val label: String,
     val icon: ImageVector
 ) {
-    data object Discover : TabRoute("discover", "Discover", Icons.Rounded.Explore)
-    data object Matches : TabRoute("matches", "Matches", Icons.Rounded.ChatBubble)
+    data object Users : TabRoute("users", "Users", Icons.Rounded.Explore)
+    data object Chats : TabRoute("chats", "Chats", Icons.Rounded.ChatBubble)
     data object Profile : TabRoute("profile", "Profile", Icons.Rounded.Person)
 }
 
@@ -109,8 +109,9 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
 
     var showFilters by remember { mutableStateOf(false) }
     var showEditProfile by remember { mutableStateOf(false) }
+    var showSubscription by remember { mutableStateOf(false) }
 
-    val tabs = remember { listOf(TabRoute.Discover, TabRoute.Matches, TabRoute.Profile) }
+    val tabs = remember { listOf(TabRoute.Users, TabRoute.Chats, TabRoute.Profile) }
     val showBottomBar = currentRoute in tabs.map { it.route }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -142,14 +143,14 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                                 onClick = {
                                     if (!selected) {
                                         navController.navigate(tab.route) {
-                                            popUpTo(TabRoute.Discover.route) { saveState = true }
+                                            popUpTo(TabRoute.Users.route) { saveState = true }
                                             launchSingleTop = true
                                             restoreState = true
                                         }
                                     }
                                 },
                                 icon = {
-                                    if (tab == TabRoute.Matches && uiState.unreadMatchesCount > 0) {
+                                    if (tab == TabRoute.Chats && uiState.unreadMatchesCount > 0) {
                                         BadgedBox(
                                             badge = {
                                                 Badge(containerColor = CoralPrimary) {
@@ -177,37 +178,40 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
         ) { innerPadding ->
             NavHost(
                 navController = navController,
-                startDestination = TabRoute.Discover.route,
+                startDestination = TabRoute.Users.route,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                composable(TabRoute.Discover.route) {
-                    DiscoverScreen(
-                        deck = uiState.deck,
+                composable(TabRoute.Users.route) {
+                    UsersScreen(
+                        users = uiState.users,
                         userInterests = userInterests,
                         cityLabel = uiState.appState.userProfile.city,
                         maxDistanceKm = uiState.appState.filters.maxDistanceKm,
-                        superLikesRemaining = uiState.appState.superLikesRemaining,
-                        canRewind = uiState.canRewind,
-                        discoveryPaused = uiState.appState.userProfile.discoveryPaused,
-                        onSwipe = { id, dir -> viewModel.swipe(id, dir) },
-                        onRewind = { viewModel.rewind() },
+                        searchQuery = uiState.usersSearchQuery,
+                        isSubscribed = uiState.isSubscribed,
+                        activePlan = uiState.appState.subscriptionPlan,
+                        daysRemaining = uiState.subscriptionDaysRemaining,
+                        onSearchChange = { viewModel.updateUsersSearchQuery(it) },
                         onOpenDetail = { viewModel.openProfileDetail(it) },
+                        onChatClick = { profile ->
+                            viewModel.markConversationRead(profile.id)
+                            navController.navigate("chat/${profile.id}")
+                        },
                         onOpenFilters = { showFilters = true },
-                        onResetDeck = { viewModel.resetDeckKeepMatches() },
-                        onResumeDiscovery = { viewModel.toggleDiscoveryPaused(false) }
+                        onOpenSubscription = { showSubscription = true }
                     )
                 }
 
-                composable(TabRoute.Matches.route) {
+                composable(TabRoute.Chats.route) {
                     MatchesScreen(
                         matches = uiState.matchItems,
                         searchQuery = uiState.searchQuery,
                         onSearchChange = { viewModel.updateSearchQuery(it) },
-                        onOpenChat = { matchId ->
-                            viewModel.markMatchRead(matchId)
-                            navController.navigate("chat/$matchId")
+                        onOpenChat = { profileId ->
+                            viewModel.markConversationRead(profileId)
+                            navController.navigate("chat/$profileId")
                         }
                     )
                 }
@@ -215,88 +219,55 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                 composable(TabRoute.Profile.route) {
                     ProfileScreen(
                         userProfile = uiState.appState.userProfile,
-                        likesSent = uiState.totalLikesSent,
-                        matchesCount = uiState.matchItems.size,
-                        superLikesRemaining = uiState.appState.superLikesRemaining,
+                        chatsCount = uiState.matchItems.size,
+                        isSubscribed = uiState.isSubscribed,
+                        subscriptionPlanName = uiState.appState.subscriptionPlan.displayName,
+                        daysRemaining = uiState.subscriptionDaysRemaining,
+                        onOpenSubscription = { showSubscription = true },
                         onEditProfile = { showEditProfile = true },
                         onOpenFilters = { showFilters = true },
                         onToggleDarkMode = { viewModel.toggleDarkMode(it) },
                         onToggleDiscoveryPaused = { viewModel.toggleDiscoveryPaused(it) },
-                        onResetDeck = { viewModel.resetDeckKeepMatches() },
                         onResetAll = { viewModel.resetAllData() }
                     )
                 }
 
                 composable(
-                    route = "chat/{matchId}",
-                    arguments = listOf(navArgument("matchId") { type = NavType.StringType })
+                    route = "chat/{profileId}",
+                    arguments = listOf(navArgument("profileId") { type = NavType.StringType })
                 ) { entry ->
-                    val matchId = entry.arguments?.getString("matchId").orEmpty()
-                    val matchItem = uiState.matchItems.firstOrNull { it.profile.id == matchId }
-                    if (matchItem == null) {
-                        LaunchedEffect(Unit) { navController.popBackStack() }
-                    } else {
-                        ChatScreen(
-                            matchItem = matchItem,
-                            isTyping = uiState.typingMatchId == matchId,
-                            unlockedUntilMs = uiState.appState.chatUnlockedUntil[matchId] ?: 0L,
-                            onUnlockChat = { minutes -> viewModel.unlockChatForMinutes(matchId, minutes) },
-                            onBack = { navController.popBackStack() },
-                            onSendMessage = { viewModel.sendMessage(matchId, it) },
-                            onOpenProfile = { viewModel.openProfileDetail(matchItem.profile) },
-                            onUnmatch = {
-                                viewModel.unmatch(matchId)
-                                navController.popBackStack()
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Full-screen Match celebration overlay
-        AnimatedVisibility(
-            visible = uiState.activeMatchCelebration != null,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            uiState.activeMatchCelebration?.let { matched ->
-                MatchCelebrationOverlay(
-                    userName = uiState.appState.userProfile.name,
-                    matchedProfile = matched,
-                    onSendMessage = { icebreaker ->
-                        viewModel.dismissMatchCelebration()
-                        viewModel.markMatchRead(matched.id)
-                        if (!icebreaker.isNullOrBlank()) {
-                            viewModel.sendMessage(matched.id, icebreaker)
+                    val profileId = entry.arguments?.getString("profileId").orEmpty()
+                    val conversationItem = viewModel.getConversationItem(profileId)
+                    ChatScreen(
+                        matchItem = conversationItem,
+                        isTyping = uiState.typingMatchId == profileId,
+                        isSubscribed = uiState.isSubscribed,
+                        activePlanName = uiState.appState.subscriptionPlan.displayName,
+                        daysRemaining = uiState.subscriptionDaysRemaining,
+                        onOpenSubscription = { showSubscription = true },
+                        onBack = { navController.popBackStack() },
+                        onSendMessage = { viewModel.sendMessage(profileId, it) },
+                        onOpenProfile = { viewModel.openProfileDetail(conversationItem.profile) },
+                        onDeleteConversation = {
+                            viewModel.deleteConversation(profileId)
+                            navController.popBackStack()
                         }
-                        navController.navigate("chat/${matched.id}")
-                    },
-                    onKeepSwiping = { viewModel.dismissMatchCelebration() }
-                )
+                    )
+                }
             }
         }
 
         // Profile detail bottom sheet
         uiState.detailProfile?.let { profile ->
-            val isMatched = uiState.appState.matches.any { it.profileId == profile.id }
-            val isTopDeck = uiState.deck.any { it.id == profile.id }
             ProfileDetailSheet(
                 profile = profile,
                 sharedInterests = profile.interests.intersect(userInterests),
-                showSwipeActions = isTopDeck && !isMatched,
-                isMatched = isMatched,
-                onSwipe = { direction ->
-                    viewModel.swipe(profile.id, direction)
+                isSubscribed = uiState.isSubscribed,
+                onChatClick = {
+                    viewModel.closeProfileDetail()
+                    viewModel.markConversationRead(profile.id)
+                    navController.navigate("chat/${profile.id}")
                 },
-                onUnmatch = if (isMatched) {
-                    {
-                        viewModel.unmatch(profile.id)
-                        if (currentRoute?.startsWith("chat/") == true) {
-                            navController.popBackStack()
-                        }
-                    }
-                } else null,
                 onDismiss = { viewModel.closeProfileDetail() }
             )
         }
@@ -322,6 +293,18 @@ private fun KindredRootApp(viewModel: DatingViewModel) {
                     showEditProfile = false
                 },
                 onDismiss = { showEditProfile = false }
+            )
+        }
+
+        // Subscription bottom sheet
+        if (showSubscription) {
+            SubscriptionSheet(
+                currentPlan = uiState.appState.subscriptionPlan,
+                onDismiss = { showSubscription = false },
+                onSubscribed = { plan, txnId ->
+                    viewModel.subscribe(plan, txnId)
+                    showSubscription = false
+                }
             )
         }
     }

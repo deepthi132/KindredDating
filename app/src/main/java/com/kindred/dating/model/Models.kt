@@ -33,18 +33,44 @@ data class DatingProfile(
 )
 
 @Serializable
-enum class SwipeDirection {
-    LEFT,
-    RIGHT,
-    SUPER_LIKE
-}
+enum class SubscriptionPlan(
+    val displayName: String,
+    val priceInr: Int,
+    val durationDays: Int,
+    val tagline: String,
+    val badge: String? = null
+) {
+    FREE(
+        displayName = "Free",
+        priceInr = 0,
+        durationDays = 0,
+        tagline = "Browse all user profiles"
+    ),
+    WEEKLY(
+        displayName = "Starter Weekly",
+        priceInr = 49,
+        durationDays = 7,
+        tagline = "Unlimited chat with everyone for 7 days"
+    ),
+    MONTHLY(
+        displayName = "Kindred Plus",
+        priceInr = 149,
+        durationDays = 30,
+        tagline = "Unlimited chat with everyone for 30 days",
+        badge = "POPULAR"
+    ),
+    QUARTERLY(
+        displayName = "Kindred Pro",
+        priceInr = 349,
+        durationDays = 90,
+        tagline = "Unlimited chat with everyone for 90 days",
+        badge = "BEST VALUE"
+    );
 
-@Serializable
-data class SwipeRecord(
-    val profileId: String,
-    val direction: SwipeDirection,
-    val timestamp: Long
-)
+    companion object {
+        val paidPlans: List<SubscriptionPlan> = listOf(WEEKLY, MONTHLY, QUARTERLY)
+    }
+}
 
 @Serializable
 data class ChatMessage(
@@ -100,15 +126,26 @@ data class UserProfile(
 
 @Serializable
 data class PersistedAppState(
-    val swipes: List<SwipeRecord> = emptyList(),
     val matches: List<MatchRecord> = emptyList(),
     val messages: List<ChatMessage> = emptyList(),
     val filters: DiscoveryFilters = DiscoveryFilters(),
     val userProfile: UserProfile = UserProfile(),
-    val superLikesRemaining: Int = 5,
     val isAuthenticated: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val authEmail: String = "",
     val authMethod: String = "",
-    val chatUnlockedUntil: Map<String, Long> = emptyMap()
-)
+    val subscriptionPlan: SubscriptionPlan = SubscriptionPlan.FREE,
+    val subscriptionExpiresAt: Long = 0L,
+    val subscriptionTxnId: String = ""
+) {
+    fun isSubscriptionActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return subscriptionPlan != SubscriptionPlan.FREE && subscriptionExpiresAt > nowMs
+    }
+
+    fun subscriptionDaysRemaining(nowMs: Long = System.currentTimeMillis()): Int {
+        if (!isSubscriptionActive(nowMs)) return 0
+        val remainingMs = subscriptionExpiresAt - nowMs
+        val dayMs = 24L * 60 * 60 * 1000
+        return ((remainingMs + dayMs - 1) / dayMs).toInt().coerceAtLeast(1)
+    }
+}
